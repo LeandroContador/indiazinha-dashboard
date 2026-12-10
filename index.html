@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indiazinha 750ml — Painel interativo</title>
+<meta name="claude:search" content="Painel interativo de vendas, custos e lucro de um produto único vendido na Amazon, com filtro por data de pagamento. Mostra KPIs sintéticos (faturamento, líquido, ADS, ACOS, lucro, estoque) e tabelas analíticas por mês e por transação. Visual escuro com cartões e tabelas roláveis. Também chamado de dashboard financeiro ou painel de P&amp;L.">
+<style>
+  :root{color-scheme:dark;}
+  *{box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f1115;color:#e8eaed;}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px;}
+  h1{font-size:20px;margin:0 0 2px;}
+  .meta{color:#9aa0a6;font-size:13px;margin-bottom:16px;}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#161920;border:1px solid #2a2e37;
+       border-radius:12px;padding:12px 14px;margin-bottom:16px;}
+  .bar .f{display:flex;flex-direction:column;gap:3px;}
+  .bar label{font-size:11px;color:#9aa0a6;}
+  .bar input[type=date]{background:#0f1115;color:#e8eaed;border:1px solid #2a2e37;border-radius:8px;padding:6px 8px;font-size:13px;}
+  .bar .presets{display:flex;gap:6px;flex-wrap:wrap;}
+  .bar button{background:#1f232b;color:#cdd3da;border:1px solid #2a2e37;border-radius:8px;padding:6px 10px;
+       font-size:12px;cursor:pointer;}
+  .bar button:hover{background:#262b34;}
+  .bar button.on{background:#1b3a5b;border-color:#2f6ba3;color:#dce7f5;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:16px;}
+  .card{background:#1a1d23;border:1px solid #2a2e37;border-radius:12px;padding:13px 15px;}
+  .card .lbl{color:#9aa0a6;font-size:12px;}
+  .card .val{font-size:21px;font-weight:700;margin-top:4px;}
+  .card .val.neg{color:#ff8a80;} .card .val.pos{color:#8ce39b;}
+  .card .sub{color:#6f7681;font-size:11px;margin-top:3px;}
+  .aviso{border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px;}
+  .amar{background:#3a2f00;border:1px solid #6b5600;color:#ffe08a;}
+  .verm{background:#3a0f0f;border:1px solid #6b1a1a;color:#ff9e9e;}
+  h2{font-size:14px;color:#9aa0a6;margin:22px 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:7px 9px;text-align:right;border-bottom:1px solid #2a2e37;white-space:nowrap;}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:#9aa0a6;font-weight:600;position:sticky;top:0;background:#0f1115;cursor:default;}
+  tr.tot td{font-weight:700;background:#1a1d23;}
+  td.neg{color:#ff8a80;} td.pend{color:#6f7681;font-style:italic;}
+  .tbox{max-height:420px;overflow:auto;border:1px solid #2a2e37;border-radius:10px;}
+  .tag{font-size:11px;padding:1px 7px;border-radius:20px;}
+  .tag.lib{background:#113522;color:#8ce39b;} .tag.dif{background:#2a2410;color:#e8d48a;}
+  .foot{color:#6f7681;font-size:11px;margin-top:16px;line-height:1.5;}
+  code{background:#2a2e37;padding:1px 5px;border-radius:5px;}
+</style></head>
+<body><div class="wrap">
+  <h1>Cachaça com Jambu Indiazinha 750ml — Painel interativo</h1>
+  <div class="meta" id="meta"></div>
+
+  <div class="bar">
+    <div class="f"><label>De (data de pagamento)</label><input type="date" id="de"></div>
+    <div class="f"><label>Até (data de pagamento)</label><input type="date" id="ate"></div>
+    <div class="f"><label>Atalhos</label>
+      <div class="presets" id="presets"></div>
+    </div>
+  </div>
+
+  <div id="avisos"></div>
+  <h2>Síntese do período</h2>
+  <div class="grid" id="kpis"></div>
+
+  <h2>Fluxo de caixa (regime caixa)</h2>
+  <div class="grid" id="caixa"></div>
+
+  <h2>Distribuição entre sócios</h2>
+  <div class="grid" id="socios"></div>
+
+  <h2>Analítico — por mês</h2>
+  <table><thead><tr>
+    <th>Mês</th><th>Un</th><th>Ped</th><th>Bruto</th><th>Líq proj</th><th>Líq conf</th>
+    <th>COGS</th><th>Emb+Exp</th><th>ADS</th><th>ACOS</th><th>Fixos</th><th>Lucro proj</th><th>Lucro conf</th>
+  </tr></thead><tbody id="tbMes"></tbody></table>
+
+  <h2>Analítico — transações (<span id="nTx">0</span>)</h2>
+  <div class="tbox"><table><thead><tr>
+    <th>Data pag.</th><th>Tipo</th><th>Pedido</th><th>Qtd</th><th>Total</th><th>Status</th>
+  </tr></thead><tbody id="tbTx"></tbody></table></div>
+
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+const D = {"produto": "Cachaca com Jambu Indiazinha 750ml", "asin": "B07Y418NPX", "tx": [{"d": "2026-11-23", "tipo": "taxa de servico", "ped": "", "qtd": 0.0, "total": -5.22, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "pedido", "ped": "701-1031513-7917868", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-24", "tipo": "pedido", "ped": "702-4428493-0166647", "qtd": 3.0, "total": 155.44, "bruto": 179.7, "st": "diferido"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "702-4428493-0166647", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "702-4428493-0166647", "qtd": 0.0, "total": -20.25, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "pedido", "ped": "702-1748268-3875420", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "701-1031513-7917868", "qtd": 0.0, "total": -25.47, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "701-1031513-7917868", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "702-1748268-3875420", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-24", "tipo": "tarifas da amazon", "ped": "702-1748268-3875420", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "debito", "ped": "", "qtd": 0.0, "total": 64.44, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "pedido", "ped": "701-5479685-1166600", "qtd": 1.0, "total": 76.65, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-25", "tipo": "pedido", "ped": "702-2217483-3227423", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "701-5479685-1166600", "qtd": 0.0, "total": -25.47, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "701-5479685-1166600", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "pedido", "ped": "701-2039581-5913825", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "702-2217483-3227423", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "702-2217483-3227423", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "701-2039581-5913825", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-25", "tipo": "tarifas da amazon", "ped": "701-2039581-5913825", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-26", "tipo": "pedido", "ped": "702-3883209-2756216", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-26", "tipo": "pedido", "ped": "702-2506962-6312221", "qtd": 1.0, "total": 76.65, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-26", "tipo": "tarifas da amazon", "ped": "702-3883209-2756216", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-26", "tipo": "tarifas da amazon", "ped": "702-3883209-2756216", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-26", "tipo": "tarifas da amazon", "ped": "702-2506962-6312221", "qtd": 0.0, "total": -25.47, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-26", "tipo": "tarifas da amazon", "ped": "702-2506962-6312221", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "pedido", "ped": "701-5110823-9759466", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-27", "tipo": "pedido", "ped": "702-2304367-5798642", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-27", "tipo": "pedido", "ped": "701-3659262-7858650", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "701-3659262-7858650", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "701-3659262-7858650", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "701-5110823-9759466", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "701-5110823-9759466", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "pedido", "ped": "702-0595392-7525019", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "702-2304367-5798642", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "702-2304367-5798642", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "702-0595392-7525019", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-27", "tipo": "tarifas da amazon", "ped": "702-0595392-7525019", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-5311113-6331451", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-9497028-1517020", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-9463558-2477068", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-0964013-4509828", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-5311113-6331451", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-5311113-6331451", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-9497028-1517020", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-9497028-1517020", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-0937887-3730635", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-5001946-0978663", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-7175134-6248228", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-1234424-5437855", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-2940112-0209860", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-0964013-4509828", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-0964013-4509828", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-9463558-2477068", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-9463558-2477068", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-0937887-3730635", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-0937887-3730635", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-2369753-7100207", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "702-3032097-1228223", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-1234424-5437855", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-1234424-5437855", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "pedido", "ped": "701-6380299-5292220", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-2940112-0209860", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-2940112-0209860", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-3032097-1228223", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-3032097-1228223", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-6380299-5292220", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-6380299-5292220", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-2369753-7100207", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-2369753-7100207", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-7175134-6248228", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "701-7175134-6248228", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-5001946-0978663", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-11-30", "tipo": "tarifas da amazon", "ped": "702-5001946-0978663", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "pedido", "ped": "701-0489722-0126665", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-01", "tipo": "pedido", "ped": "701-7995247-8746669", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-01", "tipo": "pedido", "ped": "702-6524663-4645035", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "701-7995247-8746669", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "701-7995247-8746669", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "pedido", "ped": "702-9674131-4055440", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "702-6524663-4645035", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "702-6524663-4645035", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "701-0489722-0126665", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "701-0489722-0126665", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "702-9674131-4055440", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-01", "tipo": "tarifas da amazon", "ped": "702-9674131-4055440", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-02", "tipo": "taxa de servico", "ped": "", "qtd": 0.0, "total": -69.6, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-02", "tipo": "pedido", "ped": "701-0788161-9612229", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-02", "tipo": "tarifas da amazon", "ped": "701-0788161-9612229", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-02", "tipo": "tarifas da amazon", "ped": "701-0788161-9612229", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-03", "tipo": "pedido", "ped": "702-9714926-0500243", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-03", "tipo": "pedido", "ped": "701-9593129-9004251", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-03", "tipo": "tarifas da amazon", "ped": "702-9714926-0500243", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-03", "tipo": "tarifas da amazon", "ped": "702-9714926-0500243", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-03", "tipo": "tarifas da amazon", "ped": "701-9593129-9004251", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-03", "tipo": "tarifas da amazon", "ped": "701-9593129-9004251", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "pedido", "ped": "702-7089177-2947455", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-04", "tipo": "pedido", "ped": "701-8498953-5126606", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "702-7089177-2947455", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "702-7089177-2947455", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "pedido", "ped": "702-2082844-8909019", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-04", "tipo": "pedido", "ped": "701-5338442-0261803", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "701-8498953-5126606", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "701-8498953-5126606", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "702-2082844-8909019", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "702-2082844-8909019", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "701-5338442-0261803", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-04", "tipo": "tarifas da amazon", "ped": "701-5338442-0261803", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-1319721-8899431", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-5527034-6761801", "qtd": 4.0, "total": 207.25, "bruto": 239.6, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-3388787-3157822", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-2228771-1117053", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-4018372-3193009", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-2149656-4309016", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-0585223-6897023", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-0504460-4910669", "qtd": 3.0, "total": 155.44, "bruto": 179.7, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-6442566-2164268", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-3388787-3157822", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-3388787-3157822", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-0585223-6897023", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-0585223-6897023", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-5527034-6761801", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-5527034-6761801", "qtd": 0.0, "total": -27.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-2240334-3121832", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-9957467-2017045", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "702-9584986-3087441", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-4578191-7223401", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-4018372-3193009", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-4018372-3193009", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "pedido", "ped": "701-2661225-5845836", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-1319721-8899431", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-1319721-8899431", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-2228771-1117053", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-2228771-1117053", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-2149656-4309016", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-2149656-4309016", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-0504460-4910669", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-0504460-4910669", "qtd": 0.0, "total": -20.25, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-6442566-2164268", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-6442566-2164268", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-4578191-7223401", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-4578191-7223401", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-2661225-5845836", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-2661225-5845836", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-9957467-2017045", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "701-9957467-2017045", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-9584986-3087441", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-9584986-3087441", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-2240334-3121832", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-07", "tipo": "tarifas da amazon", "ped": "702-2240334-3121832", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-1452758-3240259", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-9541950-7680209", "qtd": 2.0, "total": 103.62, "bruto": 119.8, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-9846934-9413063", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "702-8831684-2982614", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-7538179-7932257", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "702-1142500-1393851", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "702-7357962-4061050", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-9846934-9413063", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-9846934-9413063", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-7538179-7932257", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-7538179-7932257", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-1452758-3240259", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-1452758-3240259", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-5670718-3023406", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-7357962-4061050", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-7357962-4061050", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-8831684-2982614", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-8831684-2982614", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-1142500-1393851", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-1142500-1393851", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-1065189-5357826", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "702-0846354-2249857", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-5670718-3023406", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-5670718-3023406", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-9541950-7680209", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-9541950-7680209", "qtd": 0.0, "total": -13.5, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-0846354-2249857", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "702-0846354-2249857", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-1065189-5357826", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-1065189-5357826", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "pedido", "ped": "701-7164559-7890641", "qtd": 1.0, "total": 51.81, "bruto": 59.9, "st": "diferido"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-7164559-7890641", "qtd": 0.0, "total": 0.0, "bruto": 0.0, "st": "liberado"}, {"d": "2026-12-08", "tipo": "tarifas da amazon", "ped": "701-7164559-7890641", "qtd": 0.0, "total": -6.75, "bruto": 0.0, "st": "liberado"}], "ads": {"2026-11-27": 10.88, "2026-12-08": 4.45, "2026-11-29": 4.13, "2026-12-04": 3.83, "2026-11-23": 15.1, "2026-12-01": 4.76, "2026-11-30": 3.87, "2026-11-24": 7.13, "2026-11-28": 6.78, "2026-12-07": 4.48, "2026-11-26": 10.27, "2026-11-25": 11.879999999999999, "2026-12-05": 4.57, "2026-12-06": 4.04, "2026-12-02": 4.45, "2026-12-03": 4.52}, "custos": {"cogs": 33.0, "embexp": 4.5, "aluguel_sem": 15.9, "das_mes": 82.05, "cert_ano": 175.0}, "estoque": {"inicial": 240, "reposto": 0, "retorna": true}, "teto": 81000.0, "socios": {"nome1": "Socio 1", "nome2": "Socio 2", "part1": 0.6, "part2": 0.4, "titular2": true, "cartaoAte": null}};
+const GERADO = "2026-12-09";
+
+const brl = v => v==null ? "—" : (v<0?"-":"")+"R$ "+Math.abs(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = v => v==null ? "—" : (v*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
+const esc = s => (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+const C = D.custos;
+const SOC = D.socios;
+const CUT = SOC.cartaoAte || null;   // data limite de reembolso no cartao (ISO) ou null
+const diaAluguel = C.aluguel_sem==null?null:C.aluguel_sem/7;
+const diaDas     = C.das_mes==null?null:C.das_mes*12/365;
+const diaCert    = C.cert_ano==null?null:C.cert_ano/365;
+
+// faixa de datas disponivel
+const datas = D.tx.map(t=>t.d).filter(Boolean).concat(Object.keys(D.ads)).sort();
+const DMIN = datas[0], DMAX = datas[datas.length-1];
+
+function diasEntre(a,b){ return Math.round((new Date(b)-new Date(a))/86400000)+1; }
+function ym(iso){ return iso.slice(0,7); }
+
+function apurar(de, ate){
+  const tx = D.tx.filter(t=>t.d && t.d>=de && t.d<=ate);
+  const R = {un:0,unC:0,unDev:0,bruto:0,liqP:0,liqC:0,devol:0,peds:new Set(),pedsC:new Set(),
+             recLib:0,recDif:0,frete:0,adsBal:0,debito:0,freteReemb:0};
+  for(const t of tx){
+    if(t.tipo.startsWith("transfer")) continue;
+    const lib = (!t.st)||t.st.startsWith("liberado");
+    R.liqP+=t.total; if(lib) R.liqC+=t.total;
+    if(t.tipo.startsWith("pedido")){
+      R.un+=t.qtd; R.bruto+=t.bruto||0; if(t.ped) R.peds.add(t.ped);
+      if(lib){ R.unC+=t.qtd; if(t.ped) R.pedsC.add(t.ped); R.recLib+=t.total; }
+      else R.recDif+=t.total;
+    } else if(t.tipo.startsWith("reembolso")||t.tipo.startsWith("estorno")||t.tipo.startsWith("devolu")){
+      R.devol+=t.total; R.unDev+=Math.abs(t.qtd);
+    }
+    // fluxo de caixa por TIPO: frete Easy Ship e ADS vao ao cartao, nao ao repasse
+    if(t.tipo.startsWith("tarifa")){ R.frete+=t.total; if(!CUT||t.d<=CUT) R.freteReemb+=t.total; }
+    else if(t.tipo.startsWith("taxa")) R.adsBal+=t.total;
+    else if(t.tipo.startsWith("debito")) R.debito+=t.total;
+  }
+  let ads=0, adsReemb=0;
+  for(const [d,g] of Object.entries(D.ads)){ if(d<de||d>ate) continue; ads+=g; if(!CUT||d<=CUT) adsReemb+=g; }
+  const dias = diasEntre(de,ate);
+  const fixCompleto = diaAluguel!=null&&diaDas!=null&&diaCert!=null;
+  const fixos = fixCompleto ? (diaAluguel+diaDas+diaCert)*dias : null;
+  const peds=R.peds.size, pedsC=R.pedsC.size;
+  const cogsP = C.cogs!=null?R.un*C.cogs:null, cogsC = C.cogs!=null?R.unC*C.cogs:null;
+  const expP  = C.embexp!=null?peds*C.embexp:null, expC = C.embexp!=null?pedsC*C.embexp:null;
+  const operP = (cogsP!=null&&expP!=null)?R.liqP-cogsP-expP-ads:null;
+  const operC = (cogsC!=null&&expC!=null)?R.liqC-cogsC-expC-ads:null;
+  const finP = (operP!=null&&fixos!=null)?operP-fixos:null;
+  const finC = (operC!=null&&fixos!=null)?operC-fixos:null;
+  const acos = R.bruto>0?ads/R.bruto:(ads>0?null:0);
+  // fluxo de caixa
+  const cartaoFrete=-R.frete, cartaoAds=ads, cartaoTotal=cartaoFrete+ads;
+  const posicao=R.recLib-cartaoTotal;
+  // distribuicao (cascata): 1o reembolso ao titular do cartao, 2o fornecedor (COGS liberadas), 3o lucro
+  const reembolsoS2=(-R.freteReemb)+adsReemb;
+  const fornecedor=C.cogs!=null?R.unC*C.cogs:null;   // COGS das unidades liberadas (acumula p/ fornecedor)
+  const lucroDistribuir=finP;
+  const lucroS1=finP!=null?finP*SOC.part1:null;
+  const lucroS2=finP!=null?finP*SOC.part2:null;
+  const totalS1=lucroS1;
+  const totalS2=lucroS2!=null?reembolsoS2+lucroS2:null;
+  return {...R,peds,pedsC,ads,dias,fixos,cogsP,expP,operP,operC,finP,finC,acos,n:tx.length,
+          cartaoFrete,cartaoAds,cartaoTotal,posicao,
+          reembolsoS2,fornecedor,lucroDistribuir,lucroS1,lucroS2,totalS1,totalS2};
+}
+
+function estoqueAte(ate){
+  let vend=0,dev=0;
+  for(const t of D.tx){
+    if(!t.d||t.d>ate) continue;
+    if(t.tipo.startsWith("pedido")) vend+=t.qtd;
+    else if(t.tipo.startsWith("reembolso")||t.tipo.startsWith("estorno")||t.tipo.startsWith("devolu")) dev+=Math.abs(t.qtd);
+  }
+  const atual = D.estoque.inicial + D.estoque.reposto - vend + (D.estoque.retorna?dev:0);
+  return {atual,vend,dev};
+}
+
+function card(lbl,val,sub,cls){ return `<div class="card"><div class="lbl">${esc(lbl)}</div>
+  <div class="val ${cls||""}">${esc(val)}</div>${sub?`<div class="sub">${esc(sub)}</div>`:""}</div>`; }
+
+function render(){
+  const de=document.getElementById("de").value, ate=document.getElementById("ate").value;
+  if(!de||!ate||de>ate) return;
+  const a=apurar(de,ate); const e=estoqueAte(ate);
+
+  // avisos
+  let av="";
+  const falta=[]; if(C.cogs==null)falta.push("COGS"); if(C.embexp==null)falta.push("embalagem/exped");
+  if(diaAluguel==null)falta.push("aluguel"); if(diaDas==null)falta.push("DAS"); if(diaCert==null)falta.push("certificado");
+  if(falta.length) av+=`<div class="aviso amar">⚠ Faltam custos em <code>custos_operacao.json</code>: <b>${falta.join(", ")}</b>.</div>`;
+  const anual = a.dias>0 ? (a.bruto/a.dias*365) : null;
+  if(anual!=null && anual>D.teto) av+=`<div class="aviso verm">⚠ Faturamento anualizado no período ${brl(anual)} ACIMA do teto MEI (${brl(D.teto)}). Base de ${a.dias} dias — em lançamento isso infla; vigiar.</div>`;
+  document.getElementById("avisos").innerHTML=av;
+
+  // KPIs sinteticos
+  const acosCls = a.acos==null?"":(a.acos>0.15?"neg":"pos");
+  document.getElementById("kpis").innerHTML=[
+    card("Faturamento bruto",brl(a.bruto)),
+    card("Líquido projetado",brl(a.liqP),"tudo (se concretizar)"),
+    card("Líquido confirmado",brl(a.liqC),"caixa liberado"),
+    card("Unidades / Pedidos",`${a.un.toFixed(0)} / ${a.peds}`),
+    card("ADS",brl(a.ads),"gasto no período"),
+    card("ACOS",pct(a.acos),"ADS / bruto",acosCls),
+    card("Lucro final projetado",brl(a.finP),"− custos fixos",a.finP==null?"":(a.finP<0?"neg":"pos")),
+    card("Lucro final confirmado",brl(a.finC),"caixa",a.finC==null?"":(a.finC<0?"neg":"pos")),
+    card("Estoque atual",`${e.atual.toFixed(0)} un`,`até ${ate}`),
+  ].join("");
+
+  // Fluxo de caixa (regime caixa): o que vira repasse vs. o que sai no cartao
+  document.getElementById("caixa").innerHTML=[
+    card("Repasse — vendas liberadas",brl(a.recLib),"líq. de comissão; cai em ciclos","pos"),
+    card("A receber — vendas diferidas",brl(a.recDif),"retidas; caem nos próximos repasses"),
+    card("Frete Easy Ship (cartão)",brl(a.cartaoFrete),"pago adiantado no cartão","neg"),
+    card("ADS (cartão)",brl(a.cartaoAds),"pago adiantado no cartão","neg"),
+    card("Desembolso no cartão",brl(a.cartaoTotal),"frete + ADS","neg"),
+    card("Posição de caixa",brl(a.posicao),"repasse liberado − cartão",a.posicao<0?"neg":"pos"),
+  ].join("");
+
+  // Distribuicao entre socios: reembolso prioritario ao titular do cartao + split do lucro
+  const p1=(SOC.part1*100).toFixed(0), p2=(SOC.part2*100).toFixed(0);
+  const lc = a.lucroDistribuir==null?"":(a.lucroDistribuir<0?"neg":"pos");
+  document.getElementById("socios").innerHTML=[
+    card(`1º Reembolso — ${SOC.nome2}`,brl(a.reembolsoS2),"cartão: frete Easy Ship + ADS","pos"),
+    card("2º Fornecedor (COGS)",brl(a.fornecedor),"COGS das vendas liberadas; acumula","pos"),
+    card("3º Lucro a distribuir",brl(a.lucroDistribuir),"final projetado",lc),
+    card(`${SOC.nome1} — lucro (${p1}%)`,brl(a.lucroS1),"participação",lc),
+    card(`${SOC.nome2} — lucro (${p2}%)`,brl(a.lucroS2),"participação",lc),
+    card(`TOTAL ${SOC.nome1}`,brl(a.totalS1),`${p1}% do lucro`,a.totalS1==null?"":(a.totalS1<0?"neg":"pos")),
+    card(`TOTAL ${SOC.nome2}`,brl(a.totalS2),"reembolso + lucro",a.totalS2==null?"":(a.totalS2<0?"neg":"pos")),
+  ].join("");
+
+  // analitico por mes
+  const meses={};
+  for(const t of D.tx){ if(!t.d||t.d<de||t.d>ate) continue; (meses[ym(t.d)]=meses[ym(t.d)]||[]).push(t); }
+  const chaves=Object.keys(meses).sort();
+  const tdn=(v,m=true,neg=true)=>{ if(v==null)return '<td class="pend">pend.</td>';
+    const txt=m?brl(v):(typeof v==="number"?v.toFixed(0):v); const c=(neg&&typeof v==="number"&&v<0)?' class="neg"':''; return `<td${c}>${txt}</td>`; };
+  let linhas="";
+  for(const k of chaves){
+    // recalcula o mes usando o mesmo apurador, limitado ao mes dentro do filtro
+    const ini=k+"-01"; const fim=k+"-31";
+    const lo=ini<de?de:ini, hi=fim>ate?ate:fim;
+    const m=apurar(lo,hi);
+    linhas+=`<tr><td>${k}</td>`+tdn(m.un,false,false)+tdn(m.peds,false,false)+tdn(m.bruto)+tdn(m.liqP)+tdn(m.liqC)
+      +tdn(m.cogsP)+tdn(m.expP)+tdn(m.ads)+`<td>${pct(m.acos)}</td>`+tdn(m.fixos)+tdn(m.finP)+tdn(m.finC)+`</tr>`;
+  }
+  linhas+=`<tr class="tot"><td>TOTAL</td>`+tdn(a.un,false,false)+tdn(a.peds,false,false)+tdn(a.bruto)+tdn(a.liqP)+tdn(a.liqC)
+    +tdn(a.cogsP)+tdn(a.expP)+tdn(a.ads)+`<td>${pct(a.acos)}</td>`+tdn(a.fixos)+tdn(a.finP)+tdn(a.finC)+`</tr>`;
+  document.getElementById("tbMes").innerHTML=linhas;
+
+  // analitico transacoes
+  const tx=D.tx.filter(t=>t.d&&t.d>=de&&t.d<=ate).sort((x,y)=>y.d.localeCompare(x.d));
+  document.getElementById("nTx").textContent=tx.length;
+  document.getElementById("tbTx").innerHTML=tx.map(t=>{
+    const lib=(!t.st)||t.st.startsWith("liberado");
+    const tag=`<span class="tag ${lib?"lib":"dif"}">${lib?"Liberado":"Diferido"}</span>`;
+    const cls=t.total<0?' class="neg"':'';
+    return `<tr><td>${t.d}</td><td>${esc(t.tipo)}</td><td>${esc(t.ped)}</td><td>${t.qtd.toFixed(0)}</td><td${cls}>${brl(t.total)}</td><td>${tag}</td></tr>`;
+  }).join("");
+
+  document.getElementById("meta").textContent=
+    `ASIN ${D.asin} · dados de ${DMIN} a ${DMAX} · filtro: ${de} a ${ate} (${a.dias} dias) · ${a.n} transações`;
+}
+
+function setRange(de,ate){ document.getElementById("de").value=de; document.getElementById("ate").value=ate; render(); }
+
+// presets
+const presets=[["Tudo",()=>setRange(DMIN,DMAX)]];
+(function(){
+  // mes corrente e anterior relativos ao DMAX
+  const d=new Date(DMAX);
+  const curI=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
+  presets.push(["Mês atual",()=>setRange(curI<DMIN?DMIN:curI,DMAX)]);
+  const pm=new Date(d.getFullYear(),d.getMonth()-1,1);
+  const pmI=`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,"0")}-01`;
+  const pmF=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
+  const pmFd=new Date(new Date(pmF)-86400000).toISOString().slice(0,10);
+  presets.push(["Mês passado",()=>setRange(pmI<DMIN?DMIN:pmI,pmFd>DMAX?DMAX:pmFd)]);
+  presets.push(["Últimos 7 dias",()=>{const s=new Date(new Date(DMAX)-6*86400000).toISOString().slice(0,10);setRange(s<DMIN?DMIN:s,DMAX);}]);
+})();
+const pdiv=document.getElementById("presets");
+presets.forEach(([n,fn],i)=>{ const b=document.createElement("button"); b.textContent=n;
+  b.onclick=()=>{[...pdiv.children].forEach(c=>c.classList.remove("on"));b.classList.add("on");fn();};
+  if(i===0)b.classList.add("on"); pdiv.appendChild(b); });
+
+// init
+const de=document.getElementById("de"), ate=document.getElementById("ate");
+de.min=ate.min=DMIN; de.max=ate.max=DMAX;
+de.value=DMIN; ate.value=DMAX;
+de.onchange=ate.onchange=()=>{ [...pdiv.children].forEach(c=>c.classList.remove("on")); render(); };
+document.getElementById("foot").innerHTML=
+  `Base: <b>data de pagamento</b> (data da transação publicada no repasse Amazon). Lucro final = líquido − COGS − embalagem/expedição − ADS − custos fixos rateados pelos dias do filtro. `+
+  `Confirmado = só transações Liberadas (caixa). Linhas “Transferir” (repasse ao banco) não entram. Regime MEI (DAS fixo).<br>`+
+  `<b>Fluxo de caixa:</b> o <b>repasse</b> ao banco é só a receita líquida dos <b>pedidos liberados</b> (venda − comissão); <b>frete Easy Ship e ADS são pagos adiantado no cartão</b> e não saem do repasse. `+
+  `Vendas diferidas caem nos próximos repasses. Posição de caixa negativa na subida é descasamento de capital de giro (pago à vista, recebido parcelado), não prejuízo.<br>`+
+  `<b>Distribuição (cascata):</b> 1º ${SOC.nome2} (titular do cartão) é <b>reembolsado</b> pelo frete + ADS pagos no cartão; 2º o <b>fornecedor</b> (COGS das vendas liberadas) acumula conforme os repasses — com caixa negativo, só acumula, não paga ainda; 3º o lucro é repartido ${(SOC.part1*100).toFixed(0)}% ${SOC.nome1} / ${(SOC.part2*100).toFixed(0)}% ${SOC.nome2}. `+
+  `Valores são direitos do período (realizam-se conforme o caixa entra). Quando as despesas passarem a sair do saldo de vendas, defina <code>reembolso_cartao_ate</code> e o reembolso cessa a partir daí. Gerado em ${GERADO}.`;
+render();
+</script>
+</body></html>
