@@ -69,8 +69,8 @@
 
   <h2>Analítico — por mês</h2>
   <table><thead><tr>
-    <th>Mês</th><th>Un</th><th>Ped</th><th>Bruto</th><th>Líq proj</th><th>Líq conf</th>
-    <th>COGS</th><th>Emb+Exp</th><th>ADS</th><th>ACOS</th><th>Fixos</th><th>Lucro proj</th><th>Lucro conf</th>
+    <th>Mês</th><th>Un</th><th>Ped</th><th>Bruto</th><th>Rec. proj</th><th>Rec. conf</th>
+    <th>COGS</th><th>Emb+Exp</th><th>Frete</th><th>ADS</th><th>ACOS</th><th>Fixos</th><th>Lucro proj</th><th>Lucro conf</th>
   </tr></thead><tbody id="tbMes"></tbody></table>
 
   <h2>Analítico — transações (<span id="nTx">0</span>)</h2>
@@ -140,13 +140,18 @@ function apurar(de, ate){
   const peds=R.peds.size, pedsC=R.pedsC.size;
   const cogsP = C.cogs!=null?R.un*C.cogs:null, cogsC = C.cogs!=null?R.unC*C.cogs:null;
   const expP  = C.embexp!=null?peds*C.embexp:null, expC = C.embexp!=null?pedsC*C.embexp:null;
-  const operP = (cogsP!=null&&expP!=null)?R.liqP-cogsP-expP-ads-extra:null;
-  const operC = (cogsC!=null&&expC!=null)?R.liqC-cogsC-expC-ads-extra:null;
+  // RECEITA liquida de VENDAS = so pedidos (venda - comissao) + devolucoes.
+  // Frete e ADS entram como CUSTO explicito; 'Debito'(recarga) e financiamento, nao receita.
+  const freteCusto=-R.frete;                      // frete Easy Ship (custo, positivo)
+  const receitaP = R.recLib+R.recDif+R.devol;     // projetado (lib+dif) + devolucoes
+  const receitaC = R.recLib+R.devol;              // confirmado (so liberadas)
+  const operP = (cogsP!=null&&expP!=null)?receitaP-cogsP-expP-freteCusto-ads-extra:null;
+  const operC = (cogsC!=null&&expC!=null)?receitaC-cogsC-expC-freteCusto-ads-extra:null;
   const finP = (operP!=null&&fixos!=null)?operP-fixos:null;
   const finC = (operC!=null&&fixos!=null)?operC-fixos:null;
   const acos = R.bruto>0?ads/R.bruto:(ads>0?null:0);
   // movimento operacional do periodo (frete e ADS sao CUSTOS que saem do saldo Amazon)
-  const cartaoFrete=-R.frete, cartaoAds=ads, cartaoExtra=extraCart;
+  const cartaoFrete=freteCusto, cartaoAds=ads, cartaoExtra=extraCart;
   // recargas REAIS no cartao do titular no periodo = 'Debito' do CSV + recargas manuais
   let recargaManual=0;
   for(const rc of (D.recargas||[])){
@@ -163,7 +168,7 @@ function apurar(de, ate){
   const lucroS2=finP!=null?finP*SOC.part2:null;
   const totalS1=lucroS1;
   const totalS2=lucroS2!=null?reembolsoS2+lucroS2:null;
-  return {...R,peds,pedsC,ads,extra,dias,fixos,cogsP,expP,operP,operC,finP,finC,acos,n:tx.length,
+  return {...R,liqP:receitaP,liqC:receitaC,peds,pedsC,ads,extra,dias,fixos,cogsP,expP,operP,operC,finP,finC,acos,n:tx.length,
           cartaoFrete,cartaoAds,cartaoExtra,recargaManual,recargaCartao,
           reembolsoS2,fornecedor,lucroDistribuir,lucroS1,lucroS2,totalS1,totalS2};
 }
@@ -200,8 +205,8 @@ function render(){
   const acosCls = a.acos==null?"":(a.acos>0.15?"neg":"pos");
   document.getElementById("kpis").innerHTML=[
     card("Faturamento bruto",brl(a.bruto)),
-    card("Líquido projetado",brl(a.liqP),"tudo (se concretizar)"),
-    card("Líquido confirmado",brl(a.liqC),"caixa liberado"),
+    card("Receita vendas (proj)",brl(a.liqP),"venda − comissão; sem frete/ADS"),
+    card("Receita vendas (conf)",brl(a.liqC),"só vendas liberadas"),
     card("Unidades / Pedidos",`${a.un.toFixed(0)} / ${a.peds}`),
     card("ADS",brl(a.ads),"gasto no período"),
     card("ACOS",pct(a.acos),"ADS / bruto",acosCls),
@@ -256,10 +261,10 @@ function render(){
     const lo=ini<de?de:ini, hi=fim>ate?ate:fim;
     const m=apurar(lo,hi);
     linhas+=`<tr><td>${k}</td>`+tdn(m.un,false,false)+tdn(m.peds,false,false)+tdn(m.bruto)+tdn(m.liqP)+tdn(m.liqC)
-      +tdn(m.cogsP)+tdn(m.expP)+tdn(m.ads)+`<td>${pct(m.acos)}</td>`+tdn(m.fixos)+tdn(m.finP)+tdn(m.finC)+`</tr>`;
+      +tdn(m.cogsP)+tdn(m.expP)+tdn(m.cartaoFrete)+tdn(m.ads)+`<td>${pct(m.acos)}</td>`+tdn(m.fixos)+tdn(m.finP)+tdn(m.finC)+`</tr>`;
   }
   linhas+=`<tr class="tot"><td>TOTAL</td>`+tdn(a.un,false,false)+tdn(a.peds,false,false)+tdn(a.bruto)+tdn(a.liqP)+tdn(a.liqC)
-    +tdn(a.cogsP)+tdn(a.expP)+tdn(a.ads)+`<td>${pct(a.acos)}</td>`+tdn(a.fixos)+tdn(a.finP)+tdn(a.finC)+`</tr>`;
+    +tdn(a.cogsP)+tdn(a.expP)+tdn(a.cartaoFrete)+tdn(a.ads)+`<td>${pct(a.acos)}</td>`+tdn(a.fixos)+tdn(a.finP)+tdn(a.finC)+`</tr>`;
   document.getElementById("tbMes").innerHTML=linhas;
 
   // analitico transacoes
